@@ -2,7 +2,7 @@ import 'dart:io';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import '../../models/recording_mode.dart';
+import 'package:vidicam/features/camera/models/recording_mode.dart';
 
 class FileUtils {
   FileUtils._();

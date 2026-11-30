@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vidicam/models/recording_item.dart';
-import 'package:vidicam/models/recording_mode.dart';
-import 'package:vidicam/ui/screens/library/widgets/delete_confirm_dialog.dart';
+import 'package:vidicam/features/library/models/recording_item.dart';
+import 'package:vidicam/features/camera/models/recording_mode.dart';
+import 'package:vidicam/features/library/views/widgets/delete_confirm_dialog.dart';
 
 void main() {
   testWidgets('DeleteConfirmDialog confirms or cancels deletion', (WidgetTester tester) async {

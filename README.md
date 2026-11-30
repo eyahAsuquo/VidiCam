@@ -25,10 +25,11 @@
 
 ---
 
-## Tech Stack & Dependencies
+## Tech Stack & Architecture
 
 - **Framework:** Flutter (Dart SDK `^3.13.4`)
-- **State Management:** `provider` (`SettingsService`, `VideoLibraryService`, `CameraProvider`, `VideoPlaybackProvider`)
+- **Architecture:** `@flutter-blueprints` **Provider Modular MVC** (`domain/` abstractions → `data/` repositories/services → thin `ChangeNotifier` `controllers/` → passive `views/`)
+- **State Management & DI:** `provider` (`MultiProvider` in `lib/app.dart`)
 - **Media & Storage:** `camera`, `video_player`, `path_provider`, `path`, `gal`, `share_plus`, `shared_preferences`, `permission_handler`, `intl`, `uuid`
 
 ---
@@ -37,25 +38,39 @@
 
 ```text
 lib/
-├── main.dart
+├── main.dart                          # App bootstrap & service initialization
+├── app.dart                           # VidiCamApp & MultiProvider DI graph
 ├── core/
-│   ├── theme/          # AppColors, AppTheme, AppTypography
-│   └── utils/          # ErrorHandler, FileUtils, Formatters
-├── models/             # AppSettings, CameraCapability, CameraQuality, DualCameraLayout, RecordingItem, RecordingMode
-├── providers/          # CameraProvider, VideoPlaybackProvider
-├── services/
-│   ├── camera/         # ICameraService, SingleCameraService, DualCameraService
-│   ├── export/         # GalleryExportService
-│   ├── permission/     # PermissionService
-│   ├── settings/       # SettingsService
-│   └── storage/        # VideoLibraryService
-└── ui/
-    ├── common/         # GlassCard, PremiumIconButton, RecordButton, StatusPill
-    └── screens/
-        ├── camera/     # CameraScreen + controls, mode switch, PiP/Split previews, timer badge
-        ├── library/    # VideoLibraryScreen + thumbnail card, delete dialog, empty view
-        ├── review/     # VideoReviewScreen
-        └── settings/   # SettingsScreen
+│   ├── constants/                     # AppStrings, AppDimensions, AppDurations
+│   ├── error/                         # Typed AppFailure hierarchy & ErrorMapper
+│   ├── theme/                         # AppColors, AppTheme, AppTypography
+│   └── utils/                         # ErrorHandler, FileUtils, Formatters
+├── shared/
+│   └── widgets/                       # GlassCard, PremiumIconButton, RecordButton, StatusPill
+└── features/
+    ├── camera/
+    │   ├── models/                    # CameraCapability, CameraQuality, DualCameraLayout, RecordingMode
+    │   ├── domain/                    # ICameraService, PermissionRepository
+    │   ├── data/                      # SingleCameraService, DualCameraService, PermissionService
+    │   ├── controllers/               # CameraController
+    │   └── views/                     # CameraScreen + controls, mode switch, PiP/Split previews, timer badge
+    ├── library/
+    │   ├── models/                    # RecordingItem
+    │   ├── domain/                    # VideoLibraryRepository
+    │   ├── data/                      # LocalVideoLibraryRepository
+    │   ├── controllers/               # LibraryController
+    │   └── views/                     # VideoLibraryScreen + thumbnail card, delete dialog, empty view
+    ├── review/
+    │   ├── domain/                    # GalleryExportRepository
+    │   ├── data/                      # GalGalleryExportRepository
+    │   ├── controllers/               # VideoPlaybackController
+    │   └── views/                     # VideoReviewScreen
+    └── settings/
+        ├── models/                    # AppSettings
+        ├── domain/                    # SettingsRepository
+        ├── data/                      # SharedPrefsSettingsRepository
+        ├── controllers/               # SettingsController
+        └── views/                     # SettingsScreen
 android/
 └── app/src/main/kotlin/com/vidicam/vidicam/
     ├── MainActivity.kt
@@ -65,8 +80,8 @@ ios/
     ├── AppDelegate.swift
     └── DualCameraSessionManager.swift
 test/
-├── unit/               # Model, formatter, settings, and provider tests
-└── widget/             # Widget tests for controls, dialogs, and error/demo flows
+├── unit/                              # Model, formatter, settings, and controller tests
+└── widget/                            # Widget tests for controls, dialogs, and error/demo flows
 ```
 
 ---

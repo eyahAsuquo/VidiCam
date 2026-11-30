@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vidicam/ui/screens/library/widgets/empty_library_view.dart';
+import 'package:vidicam/features/library/views/widgets/empty_library_view.dart';
 
 void main() {
   testWidgets('EmptyLibraryView displays prompt and button fires callback', (WidgetTester tester) async {

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vidicam/ui/common/record_button.dart';
+import 'package:vidicam/shared/widgets/record_button.dart';
 
 void main() {
   group('RecordButton Widget Tests', () {

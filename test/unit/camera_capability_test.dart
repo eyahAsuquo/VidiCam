@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vidicam/models/camera_capability.dart';
-import 'package:vidicam/models/camera_quality.dart';
+import 'package:vidicam/features/camera/models/camera_capability.dart';
+import 'package:vidicam/features/camera/models/camera_quality.dart';
 
 void main() {
   group('CameraCapability Model Tests', () {

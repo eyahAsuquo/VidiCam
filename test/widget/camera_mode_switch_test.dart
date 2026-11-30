@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vidicam/models/recording_mode.dart';
-import 'package:vidicam/ui/screens/camera/widgets/camera_mode_switch.dart';
+import 'package:vidicam/features/camera/models/recording_mode.dart';
+import 'package:vidicam/features/camera/views/widgets/camera_mode_switch.dart';
 
 void main() {
   group('CameraModeSwitch Widget Tests', () {

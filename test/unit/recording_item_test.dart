@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vidicam/models/dual_camera_layout.dart';
-import 'package:vidicam/models/recording_item.dart';
-import 'package:vidicam/models/recording_mode.dart';
+import 'package:vidicam/features/camera/models/dual_camera_layout.dart';
+import 'package:vidicam/features/library/models/recording_item.dart';
+import 'package:vidicam/features/camera/models/recording_mode.dart';
 
 void main() {
   group('RecordingItem Model Tests', () {
