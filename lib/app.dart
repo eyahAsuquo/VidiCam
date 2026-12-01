@@ -3,8 +3,12 @@ import 'package:provider/provider.dart';
 import 'package:vidicam/core/constants/app_strings.dart';
 import 'package:vidicam/core/theme/app_theme.dart';
 import 'package:vidicam/features/camera/controllers/camera_controller.dart';
+import 'package:vidicam/features/camera/data/dual_camera_service.dart';
 import 'package:vidicam/features/camera/data/permission_service.dart';
+import 'package:vidicam/features/camera/data/single_camera_service.dart';
+import 'package:vidicam/features/camera/data/video_composer_service.dart';
 import 'package:vidicam/features/camera/domain/permission_repository.dart';
+import 'package:vidicam/features/camera/domain/video_composer_repository.dart';
 import 'package:vidicam/features/camera/views/camera_screen.dart';
 import 'package:vidicam/features/library/controllers/library_controller.dart';
 import 'package:vidicam/features/library/data/local_video_library_repository.dart';
@@ -20,6 +24,7 @@ class VidiCamApp extends StatelessWidget {
   final LibraryController? libraryController;
   final PermissionRepository? permissionRepository;
   final GalleryExportRepository? galleryExportRepository;
+  final VideoComposerRepository? videoComposerRepository;
 
   const VidiCamApp({
     super.key,
@@ -27,12 +32,14 @@ class VidiCamApp extends StatelessWidget {
     this.libraryController,
     this.permissionRepository,
     this.galleryExportRepository,
+    this.videoComposerRepository,
   });
 
   @override
   Widget build(BuildContext context) {
     final permRepo = permissionRepository ?? PermissionService();
     final exportRepo = galleryExportRepository ?? GalGalleryExportRepository();
+    final composerRepo = videoComposerRepository ?? VideoComposerService();
 
     return MultiProvider(
       providers: [
@@ -44,6 +51,7 @@ class VidiCamApp extends StatelessWidget {
         ),
         Provider<GalleryExportRepository>.value(value: exportRepo),
         Provider<PermissionRepository>.value(value: permRepo),
+        Provider<VideoComposerRepository>.value(value: composerRepo),
         if (settingsController != null)
           ChangeNotifierProvider<SettingsController>.value(
             value: settingsController!,
@@ -63,9 +71,16 @@ class VidiCamApp extends StatelessWidget {
                 LibraryController(ctx.read<VideoLibraryRepository>()),
           ),
         ChangeNotifierProvider<CameraController>(
-          create: (ctx) => CameraController(
-            permissionRepository: ctx.read<PermissionRepository>(),
-          ),
+          create: (ctx) {
+            final composer = ctx.read<VideoComposerRepository>();
+            return CameraController(
+              permissionRepository: ctx.read<PermissionRepository>(),
+              videoComposerRepository: composer,
+              singleCameraService:
+                  SingleCameraService(composerRepository: composer),
+              dualCameraService: DualCameraService(),
+            );
+          },
         ),
       ],
       child: MaterialApp(

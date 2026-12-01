@@ -6,16 +6,14 @@
 
 ## Features
 
-- **Single Camera Recording**
-  - Live edge-to-edge camera viewfinder with front/rear lens switching.
+- **Single Camera & Live Flip-in-One-Take**
+  - Live edge-to-edge camera viewfinder with front/rear lens switching—including **mid-recording camera flipping** that stitches all segments into a single continuous MP4 via native `VideoComposer`.
   - Supports **480p (SD)**, **720p HD (Default)**, and **1080p Full HD** quality presets (`CameraQuality`).
   - Toggleable microphone audio capture.
-- **Dual Camera Recording (Hardware-Dependent)**
-  - Simultaneous front and rear camera streaming via native platform channels (`com.vidicam/dual_camera`):
-    - **Android:** Camera2 concurrent camera API (`DualCameraManager.kt`, Android 11+ devices with concurrent camera hardware).
-    - **iOS:** `AVCaptureMultiCamSession` (`DualCameraSessionManager.swift`).
+- **Dual Camera Recording (Hardware Concurrent + Universal 2-Step Fallback)**
+  - **Hardware Concurrent Mode:** Simultaneous front and rear camera streaming on supported Android 11+ (`CameraManager.getConcurrentCameraIds()`) and iOS (`AVCaptureMultiCamSession`) devices.
+  - **Universal 2-Step Dual Video Mode (All Devices):** On single-ISP phones without concurrent hardware streams, VidiCam records **Step 1 (Main Camera)** and **Step 2 (Reaction Camera)**, then composites both into a single **Picture-in-Picture (PiP)** or **Split-Screen** MP4 via native OpenGL/EGL + `MediaCodec` (`VideoComposer.kt`).
   - Switch between **Picture-in-Picture (PiP)** and **Split-Screen** layouts and swap primary/secondary lenses.
-  - Graceful hardware capability discovery with automatic fallback to Single Camera mode when concurrent cameras are unavailable (e.g., emulators or unsupported devices).
 - **Emulator Demo Mode**
   - Built-in simulated camera preview and recording fallback when camera hardware is unavailable.
 - **In-App Video Library & Review**
@@ -44,14 +42,14 @@ lib/
 │   ├── constants/                     # AppStrings, AppDimensions, AppDurations
 │   ├── error/                         # Typed AppFailure hierarchy & ErrorMapper
 │   ├── theme/                         # AppColors, AppTheme, AppTypography
-│   └── utils/                         # ErrorHandler, FileUtils, Formatters
+│   └── utils/                         # FileUtils, Formatters
 ├── shared/
 │   └── widgets/                       # GlassCard, PremiumIconButton, RecordButton, StatusPill
 └── features/
     ├── camera/
     │   ├── models/                    # CameraCapability, CameraQuality, DualCameraLayout, RecordingMode
-    │   ├── domain/                    # ICameraService, PermissionRepository
-    │   ├── data/                      # SingleCameraService, DualCameraService, PermissionService
+    │   ├── domain/                    # ICameraService, PermissionRepository, VideoComposerRepository
+    │   ├── data/                      # SingleCameraService, DualCameraService, PermissionService, VideoComposerService
     │   ├── controllers/               # CameraController
     │   └── views/                     # CameraScreen + controls, mode switch, PiP/Split previews, timer badge
     ├── library/
@@ -74,7 +72,8 @@ lib/
 android/
 └── app/src/main/kotlin/com/vidicam/vidicam/
     ├── MainActivity.kt
-    └── DualCameraManager.kt
+    ├── DualCameraManager.kt
+    └── VideoComposer.kt
 ios/
 └── Runner/
     ├── AppDelegate.swift

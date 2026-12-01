@@ -2,13 +2,19 @@ import 'dart:async';
 import 'dart:io';
 import 'package:camera/camera.dart' as cam;
 import 'package:flutter/foundation.dart';
-import 'package:vidicam/core/utils/error_handler.dart';
+import 'package:vidicam/core/error/error_mapper.dart';
 import 'package:vidicam/core/utils/file_utils.dart';
 import '../domain/camera_service_interface.dart';
+import '../domain/video_composer_repository.dart';
 import '../models/camera_quality.dart';
 import '../models/recording_mode.dart';
+import 'video_composer_service.dart';
 
 class SingleCameraService extends ChangeNotifier implements ICameraService {
+  final VideoComposerRepository _composerRepository;
+
+  SingleCameraService({VideoComposerRepository? composerRepository})
+      : _composerRepository = composerRepository ?? VideoComposerService();
   cam.CameraController? _controller;
   List<cam.CameraDescription> _availableCameras = [];
   int _selectedCameraIndex = 0;
@@ -20,6 +26,8 @@ class SingleCameraService extends ChangeNotifier implements ICameraService {
 
   bool _isSimulated = false;
   bool _simulatedIsFront = false;
+  bool _isFlippingCamera = false;
+  final List<String> _recordedSegments = [];
 
   Timer? _durationTimer;
   int _currentDurationMs = 0;
@@ -34,6 +42,7 @@ class SingleCameraService extends ChangeNotifier implements ICameraService {
       _availableCameras.isNotEmpty ? _availableCameras[_selectedCameraIndex] : null;
 
   bool get isSimulated => _isSimulated;
+  bool get isFlippingCamera => _isFlippingCamera;
 
   bool get isFrontCamera => _isSimulated
       ? _simulatedIsFront
@@ -101,12 +110,12 @@ class SingleCameraService extends ChangeNotifier implements ICameraService {
       await _initControllerWithSelected();
     } catch (e) {
       _state = CameraServiceState.error;
-      _errorMessage = ErrorHandler.getReadableErrorMessage(e);
+      _errorMessage = ErrorMapper.getReadableErrorMessage(e);
       notifyListeners();
     }
   }
 
-  Future<void> _initControllerWithSelected() async {
+  Future<void> _initControllerWithSelected({bool keepRecordingState = false}) async {
     if (_controller != null) {
       await _controller!.dispose();
       _controller = null;
@@ -141,16 +150,21 @@ class SingleCameraService extends ChangeNotifier implements ICameraService {
       } catch (_) {
         // Not all platforms implement pre-warming; safe to ignore.
       }
-      _state = CameraServiceState.previewing;
+      if (!keepRecordingState) {
+        _state = CameraServiceState.previewing;
+      }
       _errorMessage = null;
       notifyListeners();
     } catch (e) {
       _state = CameraServiceState.error;
-      _errorMessage = ErrorHandler.getReadableErrorMessage(e);
+      _errorMessage = ErrorMapper.getReadableErrorMessage(e);
       notifyListeners();
     }
   }
 
+  /// Switches between front and rear cameras.
+  /// If called while recording, seamlessly cuts the current segment, flips the
+  /// lens, and resumes recording in the same take (merged on stop).
   Future<void> switchCamera() async {
     if (_isSimulated) {
       _simulatedIsFront = !_simulatedIsFront;
@@ -158,15 +172,45 @@ class SingleCameraService extends ChangeNotifier implements ICameraService {
       return;
     }
 
-    if (_availableCameras.length < 2 || isRecording) return;
+    if (_availableCameras.length < 2 || _isFlippingCamera) return;
 
-    _selectedCameraIndex = (_selectedCameraIndex + 1) % _availableCameras.length;
-    await _initControllerWithSelected();
+    if (!isRecording) {
+      _selectedCameraIndex =
+          (_selectedCameraIndex + 1) % _availableCameras.length;
+      await _initControllerWithSelected();
+      return;
+    }
+
+    if (_controller == null) return;
+    _isFlippingCamera = true;
+    notifyListeners();
+
+    try {
+      final segmentFile = await _controller!.stopVideoRecording();
+      _recordedSegments.add(segmentFile.path);
+
+      _selectedCameraIndex =
+          (_selectedCameraIndex + 1) % _availableCameras.length;
+      await _initControllerWithSelected(keepRecordingState: true);
+
+      if (_controller != null && _controller!.value.isInitialized) {
+        await _controller!.startVideoRecording();
+      }
+    } catch (e) {
+      _stopTimer();
+      _state = CameraServiceState.error;
+      _errorMessage = ErrorMapper.getReadableErrorMessage(e);
+    } finally {
+      _isFlippingCamera = false;
+      notifyListeners();
+    }
   }
 
   @override
   Future<void> startRecording() async {
     if (isRecording) return;
+
+    _recordedSegments.clear();
 
     if (_isSimulated) {
       _currentDurationMs = 0;
@@ -192,7 +236,7 @@ class SingleCameraService extends ChangeNotifier implements ICameraService {
     } catch (e) {
       _stopTimer();
       _state = CameraServiceState.error;
-      _errorMessage = ErrorHandler.getReadableErrorMessage(e);
+      _errorMessage = ErrorMapper.getReadableErrorMessage(e);
       notifyListeners();
       rethrow;
     }
@@ -233,20 +277,42 @@ class SingleCameraService extends ChangeNotifier implements ICameraService {
 
     try {
       final xFile = await _controller!.stopVideoRecording();
+      _recordedSegments.add(xFile.path);
 
-      // Ensure file is finalized in persistent directory
-      final finalizedFile = await FileUtils.finalizeRecordingFile(
-        tempPath: xFile.path,
-        mode: RecordingMode.single,
-      );
+      late final File finalizedFile;
+      if (_recordedSegments.length == 1) {
+        finalizedFile = await FileUtils.finalizeRecordingFile(
+          tempPath: _recordedSegments.first,
+          mode: RecordingMode.single,
+        );
+      } else {
+        final mergedTempPath =
+            await FileUtils.generateTempFilePath(mode: RecordingMode.single);
+        await _composerRepository.mergeSegments(
+          segmentPaths: List<String>.from(_recordedSegments),
+          outputPath: mergedTempPath,
+        );
+        for (final seg in _recordedSegments) {
+          final f = File(seg);
+          if (await f.exists()) {
+            await f.delete();
+          }
+        }
+        finalizedFile = await FileUtils.finalizeRecordingFile(
+          tempPath: mergedTempPath,
+          mode: RecordingMode.single,
+        );
+      }
 
+      _recordedSegments.clear();
       _state = CameraServiceState.previewing;
       notifyListeners();
 
       return finalizedFile.path;
     } catch (e) {
+      _recordedSegments.clear();
       _state = CameraServiceState.error;
-      _errorMessage = ErrorHandler.getReadableErrorMessage(e);
+      _errorMessage = ErrorMapper.getReadableErrorMessage(e);
       notifyListeners();
       return null;
     }

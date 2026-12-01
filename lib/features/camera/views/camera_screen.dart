@@ -16,7 +16,6 @@ import 'package:vidicam/features/review/views/video_review_screen.dart';
 import 'package:vidicam/features/settings/controllers/settings_controller.dart';
 import 'package:vidicam/features/settings/views/settings_screen.dart';
 import 'widgets/camera_controls.dart';
-import 'widgets/capability_notice_banner.dart';
 import 'widgets/pip_dual_preview.dart';
 import 'widgets/recording_timer_badge.dart';
 import 'widgets/split_dual_preview.dart';
@@ -65,13 +64,6 @@ class _CameraScreenState extends State<CameraScreen>
     final messenger = ScaffoldMessenger.of(context);
     final library = context.read<LibraryController>();
 
-    if (!camera.isRecording &&
-        camera.mode == RecordingMode.dual &&
-        !camera.isDualSupported) {
-      _showCapabilityDialog(context, camera);
-      return;
-    }
-
     try {
       final item = await camera.toggleRecording(library);
       if (item != null && mounted) {
@@ -91,36 +83,6 @@ class _CameraScreenState extends State<CameraScreen>
         );
       }
     }
-  }
-
-  void _showCapabilityDialog(BuildContext context, CameraController camera) {
-    showDialog(
-      context: context,
-      builder: (dialogCtx) => AlertDialog(
-        title: const Text('Dual-Camera Unavailable'),
-        content: Text(
-          camera.capability?.reason ??
-              'Concurrent camera streaming is not supported on this device hardware.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogCtx),
-            child: const Text('Dismiss'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(dialogCtx);
-              camera.switchMode(RecordingMode.single);
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.accentCyan,
-              foregroundColor: Colors.black,
-            ),
-            child: const Text('Use Single Camera'),
-          ),
-        ],
-      ),
-    );
   }
 
   @override
@@ -146,18 +108,60 @@ class _CameraScreenState extends State<CameraScreen>
             fit: StackFit.expand,
             children: [
               _buildCameraPreviewLayer(context, camera),
-              if (camera.mode == RecordingMode.dual && !camera.isDualSupported &&
-                  camera.capability != null)
+              if (camera.isUniversalDualMode)
                 Positioned(
-                  top: 100,
-                  left: 0,
-                  right: 0,
-                  child: CapabilityNoticeBanner(
-                    capability: camera.capability!,
-                    onFallbackToSingle: () =>
-                        camera.switchMode(RecordingMode.single),
-                    onViewDiagnostics: () =>
-                        _showCapabilityDialog(context, camera),
+                  top: 108,
+                  left: 16,
+                  right: 16,
+                  child: Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceElevated.withValues(alpha: 0.9),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: AppColors.accentCyan.withValues(alpha: 0.5),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.layers_outlined,
+                              size: 16, color: AppColors.accentCyan),
+                          const SizedBox(width: 8),
+                          Text(
+                            camera.universalDualStep ==
+                                    UniversalDualStep.step1Main
+                                ? '${AppStrings.dualStep1Label} (${camera.dualLayout.shortName})'
+                                : camera.universalDualStep ==
+                                        UniversalDualStep.step2Reaction
+                                    ? AppStrings.dualStep2Label
+                                    : AppStrings.dualComposingLabel,
+                            style: AppTypography.badge.copyWith(
+                              color: AppColors.textPrimary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          if (camera.universalDualStep ==
+                                  UniversalDualStep.step2Reaction &&
+                              !camera.isRecording) ...[
+                            const SizedBox(width: 8),
+                            GestureDetector(
+                              onTap: camera.cancelUniversalDualStep1,
+                              child: const Text(
+                                'Reset',
+                                style: TextStyle(
+                                  color: AppColors.accentAmber,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               Positioned(
@@ -169,9 +173,16 @@ class _CameraScreenState extends State<CameraScreen>
                     padding: const EdgeInsets.only(
                         top: AppDimensions.timerBadgeTopPadding),
                     child: Center(
-                      child: RecordingTimerBadge(
-                        durationMs: camera.recordingDurationMs,
-                        isRecording: camera.isRecording,
+                      child: Selector<CameraController,
+                          ({int durationMs, bool isRecording})>(
+                        selector: (_, c) => (
+                          durationMs: c.recordingDurationMs,
+                          isRecording: c.isRecording,
+                        ),
+                        builder: (_, state, _) => RecordingTimerBadge(
+                          durationMs: state.durationMs,
+                          isRecording: state.isRecording,
+                        ),
                       ),
                     ),
                   ),
@@ -191,9 +202,11 @@ class _CameraScreenState extends State<CameraScreen>
                   onToggleAudio: camera.toggleAudio,
                   onQualityChanged: camera.setQuality,
                   onLayoutChanged: camera.setDualLayout,
-                  onSwitchCamera: camera.mode == RecordingMode.single
-                      ? camera.switchSingleCamera
-                      : null,
+                  onSwitchCamera:
+                      (camera.mode == RecordingMode.single ||
+                              camera.isUniversalDualMode)
+                          ? camera.switchSingleCamera
+                          : null,
                 ),
               ),
               Positioned(
@@ -251,7 +264,7 @@ class _CameraScreenState extends State<CameraScreen>
     final single = camera.singleCameraService;
     final dual = camera.dualCameraService;
 
-    if (camera.mode == RecordingMode.single) {
+    if (camera.mode == RecordingMode.single || camera.isUniversalDualMode) {
       if (single.isSimulated) {
         return _buildSimulatedCameraPreview(camera);
       }

@@ -1,20 +1,30 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:vidicam/core/constants/app_durations.dart';
 import 'package:vidicam/core/error/error_mapper.dart';
 import 'package:vidicam/core/error/failure.dart';
+import 'package:vidicam/core/utils/file_utils.dart';
 import 'package:vidicam/features/library/controllers/library_controller.dart';
 import 'package:vidicam/features/library/models/recording_item.dart';
 import 'package:vidicam/features/settings/controllers/settings_controller.dart';
 import 'package:vidicam/features/settings/models/app_settings.dart';
 import '../data/dual_camera_service.dart';
 import '../data/single_camera_service.dart';
+import '../data/video_composer_service.dart';
 import '../domain/camera_service_interface.dart';
 import '../domain/permission_repository.dart';
+import '../domain/video_composer_repository.dart';
 import '../models/camera_capability.dart';
 import '../models/camera_quality.dart';
 import '../models/dual_camera_layout.dart';
 import '../models/recording_mode.dart';
+
+enum UniversalDualStep {
+  step1Main,
+  step2Reaction,
+  compositing,
+}
 
 /// Unified ChangeNotifier controller coordinating camera services, permissions,
 /// hardware capabilities, and recording lifecycle.
@@ -22,6 +32,7 @@ class CameraController extends ChangeNotifier {
   final PermissionRepository permissionRepository;
   final SingleCameraService _singleCameraService;
   final DualCameraService _dualCameraService;
+  final VideoComposerRepository _videoComposerRepository;
 
   RecordingMode _mode = RecordingMode.single;
   DualCameraLayout _dualLayout = DualCameraLayout.pip;
@@ -35,6 +46,10 @@ class CameraController extends ChangeNotifier {
   bool _isRecordTransitioning = false;
   CameraFailure? _failure;
 
+  UniversalDualStep _universalDualStep = UniversalDualStep.step1Main;
+  String? _dualStep1Path;
+  int _dualStep1DurationMs = 0;
+
   int _recordingDurationMs = 0;
   StreamSubscription<int>? _durationSubscription;
 
@@ -42,8 +57,11 @@ class CameraController extends ChangeNotifier {
     required this.permissionRepository,
     SingleCameraService? singleCameraService,
     DualCameraService? dualCameraService,
+    VideoComposerRepository? videoComposerRepository,
   })  : _singleCameraService = singleCameraService ?? SingleCameraService(),
-        _dualCameraService = dualCameraService ?? DualCameraService() {
+        _dualCameraService = dualCameraService ?? DualCameraService(),
+        _videoComposerRepository =
+            videoComposerRepository ?? VideoComposerService() {
     _singleCameraService.addListener(_onServiceUpdated);
     _dualCameraService.addListener(_onServiceUpdated);
   }
@@ -62,14 +80,20 @@ class CameraController extends ChangeNotifier {
   CameraFailure? get failure => _failure;
   int get recordingDurationMs => _recordingDurationMs;
 
-  bool get isRecording => _mode == RecordingMode.single
+  bool get isRecording => (_mode == RecordingMode.single || isUniversalDualMode)
       ? _singleCameraService.isRecording
       : _dualCameraService.isRecording;
 
   bool get isDualSupported => _capability?.isDualCameraSupported ?? false;
+  bool get isUniversalDualMode =>
+      _mode == RecordingMode.dual && !isDualSupported;
+  UniversalDualStep get universalDualStep => _universalDualStep;
+  String? get dualStep1Path => _dualStep1Path;
 
   ICameraService get activeService =>
-      _mode == RecordingMode.single ? _singleCameraService : _dualCameraService;
+      (_mode == RecordingMode.single || isUniversalDualMode)
+          ? _singleCameraService
+          : _dualCameraService;
 
   void _onServiceUpdated() {
     notifyListeners();
@@ -152,7 +176,7 @@ class CameraController extends ChangeNotifier {
     await _durationSubscription?.cancel();
 
     try {
-      if (_mode == RecordingMode.single) {
+      if (_mode == RecordingMode.single || isUniversalDualMode) {
         await _singleCameraService.initialize(
           quality: _quality,
           enableAudio: _audioEnabled,
@@ -162,7 +186,7 @@ class CameraController extends ChangeNotifier {
           _recordingDurationMs = ms;
           notifyListeners();
         });
-      } else if (isDualSupported) {
+      } else {
         await _dualCameraService.initialize(
           quality: _quality,
           enableAudio: _audioEnabled,
@@ -186,7 +210,7 @@ class CameraController extends ChangeNotifier {
   Future<void> releaseCurrentCamera() async {
     await _durationSubscription?.cancel();
     _durationSubscription = null;
-    if (_mode == RecordingMode.single) {
+    if (_mode == RecordingMode.single || isUniversalDualMode) {
       await _singleCameraService.releaseHardware();
     } else {
       await _dualCameraService.releaseHardware();
@@ -196,6 +220,7 @@ class CameraController extends ChangeNotifier {
   Future<void> switchMode(RecordingMode newMode) async {
     if (_mode == newMode || isRecording) return;
 
+    await cancelUniversalDualStep1(notify: false);
     await releaseCurrentCamera();
     _mode = newMode;
     notifyListeners();
@@ -252,14 +277,35 @@ class CameraController extends ChangeNotifier {
     }
   }
 
+  Future<void> cancelUniversalDualStep1({bool notify = true}) async {
+    final oldPath = _dualStep1Path;
+    _dualStep1Path = null;
+    _dualStep1DurationMs = 0;
+    _universalDualStep = UniversalDualStep.step1Main;
+    if (oldPath != null) {
+      final f = File(oldPath);
+      if (await f.exists()) {
+        await f.delete();
+      }
+    }
+    if (notify) notifyListeners();
+  }
+
   /// Starts recording when idle; returns `null`.
   /// Stops recording when active, persists to [LibraryController], and returns the [RecordingItem].
   Future<RecordingItem?> toggleRecording(LibraryController libraryController) async {
-    if (_isRecordTransitioning) return null;
+    if (_isRecordTransitioning ||
+        _universalDualStep == UniversalDualStep.compositing) {
+      return null;
+    }
     _isRecordTransitioning = true;
     _failure = null;
 
     try {
+      if (isUniversalDualMode) {
+        return await _toggleUniversalDualRecording(libraryController);
+      }
+
       if (isRecording) {
         final path = _mode == RecordingMode.single
             ? await _singleCameraService.stopRecording()
@@ -293,6 +339,78 @@ class CameraController extends ChangeNotifier {
       rethrow;
     } finally {
       _isRecordTransitioning = false;
+    }
+  }
+
+  Future<RecordingItem?> _toggleUniversalDualRecording(
+      LibraryController libraryController) async {
+    if (isRecording) {
+      final path = await _singleCameraService.stopRecording();
+      if (path == null) return null;
+
+      if (_universalDualStep == UniversalDualStep.step1Main) {
+        _dualStep1Path = path;
+        _dualStep1DurationMs = _recordingDurationMs;
+        _universalDualStep = UniversalDualStep.step2Reaction;
+        notifyListeners();
+        // Flip automatically to the opposite lens for Step 2 reaction
+        await _singleCameraService.switchCamera();
+        return null;
+      }
+
+      // Step 2 finished -> composite Main + Reaction into PiP / Split MP4
+      final mainPath = _dualStep1Path;
+      if (mainPath == null) return null;
+
+      _universalDualStep = UniversalDualStep.compositing;
+      notifyListeners();
+
+      final composedTempPath = await FileUtils.generateTempFilePath(
+        mode: RecordingMode.dual,
+      );
+      await _videoComposerRepository.composeDualVideo(
+        mainPath: mainPath,
+        reactionPath: path,
+        outputPath: composedTempPath,
+        layout: _dualLayout,
+      );
+
+      final finalizedFile = await FileUtils.finalizeRecordingFile(
+        tempPath: composedTempPath,
+        mode: RecordingMode.dual,
+      );
+
+      // Clean up intermediate step files
+      for (final temp in [mainPath, path]) {
+        final f = File(temp);
+        if (await f.exists()) {
+          await f.delete();
+        }
+      }
+
+      final totalDurationMs = _dualStep1DurationMs > _recordingDurationMs
+          ? _dualStep1DurationMs
+          : _recordingDurationMs;
+
+      _dualStep1Path = null;
+      _dualStep1DurationMs = 0;
+      _universalDualStep = UniversalDualStep.step1Main;
+      notifyListeners();
+
+      return await libraryController.addRecording(
+        filePath: finalizedFile.path,
+        mode: RecordingMode.dual,
+        layout: _dualLayout,
+        durationMs: totalDurationMs,
+        width: _quality.width,
+        height: _quality.height,
+      );
+    } else {
+      _recordingDurationMs = 0;
+      notifyListeners();
+      await _singleCameraService.startRecording();
+      notifyListeners();
+      return null;
     }
   }
 

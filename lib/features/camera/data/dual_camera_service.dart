@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:vidicam/core/utils/error_handler.dart';
+import 'package:vidicam/core/constants/app_strings.dart';
+import 'package:vidicam/core/error/error_mapper.dart';
 import 'package:vidicam/core/utils/file_utils.dart';
 import '../domain/camera_service_interface.dart';
 import '../models/camera_capability.dart';
@@ -11,9 +12,10 @@ import '../models/dual_camera_layout.dart';
 import '../models/recording_mode.dart';
 
 class DualCameraService extends ChangeNotifier implements ICameraService {
-  static const MethodChannel _channel = MethodChannel('com.vidicam/dual_camera');
+  static const MethodChannel _channel =
+      MethodChannel(AppStrings.dualCameraChannel);
   static const EventChannel _eventChannel =
-      EventChannel('com.vidicam/dual_camera_events');
+      EventChannel(AppStrings.dualCameraEventChannel);
 
   CameraServiceState _state = CameraServiceState.uninitialized;
   CameraCapability? _capability;
@@ -150,7 +152,7 @@ class DualCameraService extends ChangeNotifier implements ICameraService {
       }
     } catch (e) {
       _state = CameraServiceState.error;
-      _errorMessage = ErrorHandler.getReadableErrorMessage(e);
+      _errorMessage = ErrorMapper.getReadableErrorMessage(e);
       notifyListeners();
     }
   }
@@ -218,7 +220,7 @@ class DualCameraService extends ChangeNotifier implements ICameraService {
       }
     } catch (e) {
       _state = CameraServiceState.error;
-      _errorMessage = ErrorHandler.getReadableErrorMessage(e);
+      _errorMessage = ErrorMapper.getReadableErrorMessage(e);
       notifyListeners();
       rethrow;
     }
@@ -257,7 +259,7 @@ class DualCameraService extends ChangeNotifier implements ICameraService {
       return finalizedFile.path;
     } catch (e) {
       _state = CameraServiceState.error;
-      _errorMessage = ErrorHandler.getReadableErrorMessage(e);
+      _errorMessage = ErrorMapper.getReadableErrorMessage(e);
       notifyListeners();
       return null;
     }

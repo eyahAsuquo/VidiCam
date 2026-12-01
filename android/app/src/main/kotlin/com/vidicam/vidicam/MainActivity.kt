@@ -9,8 +9,10 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private val CHANNEL = "com.vidicam/dual_camera"
     private val EVENT_CHANNEL = "com.vidicam/dual_camera_events"
+    private val COMPOSER_CHANNEL = "com.vidicam/video_composer"
 
     private var dualCameraManager: DualCameraManager? = null
+    private val videoComposer = VideoComposer()
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -98,6 +100,42 @@ class MainActivity : FlutterActivity() {
                 else -> {
                     result.notImplemented()
                 }
+            }
+        }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, COMPOSER_CHANNEL).setMethodCallHandler { call: MethodCall, result: MethodChannel.Result ->
+            when (call.method) {
+                "mergeSegments" -> {
+                    val paths = call.argument<List<String>>("segmentPaths") ?: emptyList()
+                    val outputPath = call.argument<String>("outputPath")
+                    if (outputPath == null) {
+                        result.error("INVALID_PATH", "outputPath is required", null)
+                        return@setMethodCallHandler
+                    }
+                    videoComposer.mergeSegments(paths, outputPath) { success, error ->
+                        runOnUiThread {
+                            if (success) result.success(outputPath)
+                            else result.error("MERGE_FAILED", error, null)
+                        }
+                    }
+                }
+                "composeDualVideo" -> {
+                    val mainPath = call.argument<String>("mainPath")
+                    val reactionPath = call.argument<String>("reactionPath")
+                    val outputPath = call.argument<String>("outputPath")
+                    val layout = call.argument<String>("layout") ?: "pip"
+                    if (mainPath == null || reactionPath == null || outputPath == null) {
+                        result.error("INVALID_ARGS", "mainPath, reactionPath, and outputPath are required", null)
+                        return@setMethodCallHandler
+                    }
+                    videoComposer.composeDualVideo(mainPath, reactionPath, outputPath, layout) { success, error ->
+                        runOnUiThread {
+                            if (success) result.success(outputPath)
+                            else result.error("COMPOSE_FAILED", error, null)
+                        }
+                    }
+                }
+                else -> result.notImplemented()
             }
         }
     }

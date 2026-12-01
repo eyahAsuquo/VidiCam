@@ -108,19 +108,19 @@ class CameraTopBar extends StatelessWidget {
               ],
             ),
 
-            // Right: Camera switch button in Single mode, or capability indicator in Dual
-            if (mode == RecordingMode.single)
+            // Right: Camera switch button (enabled during single recording for Live Flip!)
+            if (mode == RecordingMode.single || !isDualSupported)
               PremiumIconButton(
                 icon: Icons.flip_camera_ios,
-                onTap: isRecording ? null : onSwitchCamera,
-                tooltip: 'Switch Camera',
+                onTap: onSwitchCamera,
+                tooltip: isRecording ? 'Flip Camera Mid-Take' : 'Switch Camera',
                 size: 42,
                 iconSize: 20,
               )
             else
               PremiumIconButton(
-                icon: isDualSupported ? Icons.check_circle_outline : Icons.info_outline,
-                iconColor: isDualSupported ? AppColors.accentGreen : AppColors.accentAmber,
+                icon: Icons.check_circle_outline,
+                iconColor: AppColors.accentGreen,
                 size: 42,
                 iconSize: 20,
               ),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:vidicam/core/constants/app_strings.dart';
 import 'package:vidicam/core/theme/app_colors.dart';
 import 'package:vidicam/core/theme/app_typography.dart';
 import 'package:vidicam/core/utils/file_utils.dart';
@@ -37,7 +38,7 @@ class SettingsScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: const Text('Settings', style: AppTypography.titleLarge),
+        title: const Text(AppStrings.settingsTitle, style: AppTypography.titleLarge),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_new, size: 20),
           onPressed: () => Navigator.of(context).pop(),

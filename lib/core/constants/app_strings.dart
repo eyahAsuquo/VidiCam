@@ -6,6 +6,7 @@ class AppStrings {
   static const String galleryAlbumName = 'VidiCam';
   static const String dualCameraChannel = 'com.vidicam/dual_camera';
   static const String dualCameraEventChannel = 'com.vidicam/dual_camera_events';
+  static const String videoComposerChannel = 'com.vidicam/video_composer';
   static const String recordingsManifestFile = 'recordings_manifest.json';
 
   // SharedPreferences keys
@@ -23,4 +24,9 @@ class AppStrings {
   static const String savedToGalleryMessage = 'Video saved to Pictures/VidiCam!';
   static const String exportFailedFallback = 'Failed to export video.';
   static const String permissionsRequiredTitle = 'Camera & Mic Access Required';
+  static const String videoLibraryTitle = 'Video Library';
+  static const String settingsTitle = 'Settings';
+  static const String dualStep1Label = 'STEP 1/2 • RECORD MAIN';
+  static const String dualStep2Label = 'STEP 2/2 • RECORD REACTION';
+  static const String dualComposingLabel = 'COMPOSING DUAL VIDEO...';
 }
