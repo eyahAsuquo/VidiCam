@@ -1,123 +1,92 @@
 # VidiCam
 
-**VidiCam** is a Flutter video recording application supporting both **Single Camera** capture (front/rear switching) and **Dual Camera** concurrent capture (Picture-in-Picture and Split-Screen layouts), complete with an in-app recording library, video review player, and system gallery export.
+A Flutter video-recording app with **single-camera** capture (including live front/rear flipping mid-recording) and **dual-camera** recording in Picture-in-Picture and split-screen layouts — plus an in-app recording library, review player, and export to the system gallery.
 
----
+Built by [Asuquo Eyah](https://github.com/eyahAsuquo) as a portfolio project exploring camera hardware, native platform channels, and video composition in Flutter.
+
+<!-- TODO: Add screenshots or a short demo GIF here.
+     Suggested shots: camera screen, dual-camera PiP mode, library, review player.
+     Example: ![Camera screen](docs/screenshots/camera.png) -->
 
 ## Features
 
-- **Single Camera & Live Flip-in-One-Take**
-  - Live edge-to-edge camera viewfinder with front/rear lens switching—including **mid-recording camera flipping** that stitches all segments into a single continuous MP4 via native `VideoComposer`.
-  - Supports **480p (SD)**, **720p HD (Default)**, and **1080p Full HD** quality presets (`CameraQuality`).
-  - Toggleable microphone audio capture.
-- **Dual Camera Recording (Hardware Concurrent + Universal 2-Step Fallback)**
-  - **Hardware Concurrent Mode:** Simultaneous front and rear camera streaming on supported Android 11+ (`CameraManager.getConcurrentCameraIds()`) and iOS (`AVCaptureMultiCamSession`) devices.
-  - **Universal 2-Step Dual Video Mode (All Devices):** On single-ISP phones without concurrent hardware streams, VidiCam records **Step 1 (Main Camera)** and **Step 2 (Reaction Camera)**, then composites both into a single **Picture-in-Picture (PiP)** or **Split-Screen** MP4 via native OpenGL/EGL + `MediaCodec` (`VideoComposer.kt`).
-  - Switch between **Picture-in-Picture (PiP)** and **Split-Screen** layouts and swap primary/secondary lenses.
-- **Emulator Demo Mode**
-  - Built-in simulated camera preview and recording fallback when camera hardware is unavailable.
-- **In-App Video Library & Review**
-  - Persistent local manifest (`recordings_manifest.json`) reconciled with MP4 files on disk.
-  - Instant post-recording review screen with seekable playback, aspect-ratio-aware video rendering, metadata badges, and delete confirmation.
-  - **Save to System Gallery** (exports to `Pictures/VidiCam` on Android / Photos album on iOS via `gal`) and **Share** via `share_plus`.
+- **Single camera, flip in one take** — live edge-to-edge viewfinder with front/rear switching, including mid-recording camera flips stitched into one continuous MP4 by a native `VideoComposer`. 480p / 720p (default) / 1080p quality presets and toggleable microphone audio.
+- **Dual camera recording** — simultaneous front + rear capture on supported hardware (Android 11+ concurrent cameras, iOS `AVCaptureMultiCamSession`), with a universal two-step fallback for single-ISP phones: record the main camera, record the reaction camera, then composite both into a PiP or split-screen MP4 using native OpenGL/EGL + `MediaCodec`.
+- **Layout controls** — switch between Picture-in-Picture and split-screen, swap primary/secondary lenses.
+- **In-app library & review** — persistent recording manifest reconciled with MP4 files on disk, seekable playback with metadata badges, delete confirmation, save to system gallery (`Pictures/VidiCam` on Android, Photos on iOS) and share.
+- **Emulator demo mode** — simulated camera preview/recording fallback when no camera hardware is available, so the app can be explored on an emulator.
 
----
+## Tech stack
 
-## Tech Stack & Architecture
+- **Framework:** Flutter / Dart
+- **Architecture:** Provider-based modular MVC — `domain/` abstractions → `data/` repositories & services → thin `ChangeNotifier` controllers → passive views, wired with `MultiProvider`
+- **State management & DI:** `provider`
+- **Media & storage:** `camera`, `video_player`, `path_provider`, `gal`, `share_plus`, `shared_preferences`, `permission_handler`
+- **Native code:** Kotlin (`DualCameraManager`, `VideoComposer`) on Android, Swift (`DualCameraSessionManager`) on iOS, connected via platform channels
 
-- **Framework:** Flutter (Dart SDK `^3.13.4`)
-- **Architecture:** `@flutter-blueprints` **Provider Modular MVC** (`domain/` abstractions → `data/` repositories/services → thin `ChangeNotifier` `controllers/` → passive `views/`)
-- **State Management & DI:** `provider` (`MultiProvider` in `lib/app.dart`)
-- **Media & Storage:** `camera`, `video_player`, `path_provider`, `path`, `gal`, `share_plus`, `shared_preferences`, `permission_handler`, `intl`, `uuid`
+## Project structure
 
----
-
-## Project Structure
-
-```text
+```
 lib/
-├── main.dart                          # App bootstrap & service initialization
-├── app.dart                           # VidiCamApp & MultiProvider DI graph
-├── core/
-│   ├── constants/                     # AppStrings, AppDimensions, AppDurations
-│   ├── error/                         # Typed AppFailure hierarchy & ErrorMapper
-│   ├── theme/                         # AppColors, AppTheme, AppTypography
-│   └── utils/                         # FileUtils, Formatters
-├── shared/
-│   └── widgets/                       # GlassCard, PremiumIconButton, RecordButton, StatusPill
+├── main.dart            # App bootstrap & service initialization
+├── app.dart             # VidiCamApp & MultiProvider DI graph
+├── core/                # Constants, typed errors, theme, utils
+├── shared/widgets/      # Reusable UI (GlassCard, RecordButton, ...)
 └── features/
-    ├── camera/
-    │   ├── models/                    # CameraCapability, CameraQuality, DualCameraLayout, RecordingMode
-    │   ├── domain/                    # ICameraService, PermissionRepository, VideoComposerRepository
-    │   ├── data/                      # SingleCameraService, DualCameraService, PermissionService, VideoComposerService
-    │   ├── controllers/               # CameraController
-    │   └── views/                     # CameraScreen + controls, mode switch, PiP/Split previews, timer badge
-    ├── library/
-    │   ├── models/                    # RecordingItem
-    │   ├── domain/                    # VideoLibraryRepository
-    │   ├── data/                      # LocalVideoLibraryRepository
-    │   ├── controllers/               # LibraryController
-    │   └── views/                     # VideoLibraryScreen + thumbnail card, delete dialog, empty view
-    ├── review/
-    │   ├── domain/                    # GalleryExportRepository
-    │   ├── data/                      # GalGalleryExportRepository
-    │   ├── controllers/               # VideoPlaybackController
-    │   └── views/                     # VideoReviewScreen
-    └── settings/
-        ├── models/                    # AppSettings
-        ├── domain/                    # SettingsRepository
-        ├── data/                      # SharedPrefsSettingsRepository
-        ├── controllers/               # SettingsController
-        └── views/                     # SettingsScreen
-android/
-└── app/src/main/kotlin/com/vidicam/vidicam/
-    ├── MainActivity.kt
-    ├── DualCameraManager.kt
-    └── VideoComposer.kt
-ios/
-└── Runner/
-    ├── AppDelegate.swift
-    └── DualCameraSessionManager.swift
+    ├── camera/          # Models, domain, data, controllers, views
+    ├── library/         # Recording library
+    ├── review/          # Video review & gallery export
+    └── settings/        # App settings (SharedPreferences-backed)
+
+android/app/src/main/kotlin/com/vidicam/vidicam/
+├── MainActivity.kt
+├── DualCameraManager.kt
+└── VideoComposer.kt
+
+ios/Runner/
+├── AppDelegate.swift
+└── DualCameraSessionManager.swift
+
 test/
-├── unit/                              # Model, formatter, settings, and controller tests
-└── widget/                            # Widget tests for controls, dialogs, and error/demo flows
+├── unit/                # Model, formatter, settings, controller tests
+└── widget/              # Widget tests for controls, dialogs, error/demo flows
 ```
 
----
+## Getting started
 
-## Getting Started
+Prerequisites: Flutter SDK, Android Studio / Android SDK (minSdk 24, Java 17) or Xcode for iOS. A physical device is recommended for dual-camera features; the emulator runs in demo mode.
 
-### Prerequisites
-- Flutter SDK (`>= 3.13.4`)
-- Android Studio / Android SDK (`minSdk 24`, `compileSdk 37`, Java 17) or Xcode (for iOS)
-
-### Run Locally
 ```bash
 flutter pub get
 flutter run
 ```
 
-### Static Analysis & Tests
+Run analysis and tests:
+
 ```bash
 flutter analyze
 flutter test
 ```
 
----
+Build a release APK for device testing:
 
-## Building for Release
-
-### Android App Bundle (`.aab`) — Google Play Store
-```bash
-flutter build appbundle --release
-```
-Output: `build/app/outputs/bundle/release/app-release.aab`
-
-### Split APKs (`.apk`) — Direct Device Testing / Sideloading
 ```bash
 flutter build apk --release --split-per-abi
 ```
-Outputs in `build/app/outputs/flutter-apk/`:
-- `app-arm64-v8a-release.apk` (modern 64-bit Android devices)
-- `app-armeabi-v7a-release.apk` (32-bit Android devices)
-- `app-x86_64-release.apk` (x86_64 emulators/Chromebooks)
+
+## Status & roadmap
+
+Active portfolio project. Single-camera recording, dual-camera PiP/split-screen, library, review, and gallery export are implemented. Planned next: <!-- TODO: list the Tier 3 features from your notes, e.g. filters, trimming, cloud backup -->.
+
+## What I learned building this
+
+- Working with concurrent camera streams and their hardware limits across Android and iOS
+- Bridging Flutter to native Kotlin/Swift through platform channels
+- Compositing video natively (OpenGL/EGL + MediaCodec) instead of relying on plugins
+- Structuring a Flutter app with domain/data/controller/view layers and Provider
+
+## Author
+
+**Asuquo Eyah** — Flutter developer
+GitHub: [@eyahAsuquo](https://github.com/eyahAsuquo)
+<!-- TODO: add email / LinkedIn / portfolio link -->
